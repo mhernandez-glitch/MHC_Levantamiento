@@ -159,6 +159,11 @@
                 <span class="text-[10px] font-medium">Editar</span>
             </button>
 
+            <button onclick="selectAllPlant()" class="p-2 rounded-xl bg-indigo-950/60 hover:bg-indigo-900/60 border border-indigo-500/50 text-indigo-300 flex flex-col items-center justify-center gap-1" title="Seleccionar toda la planta para copiar y pegar al lado">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                <span class="text-[9.5px] font-semibold">Sel. Planta</span>
+            </button>
+
             <button id="tool-pan" onclick="setTool('pan')" class="tool-btn p-2 rounded-xl bg-slate-800/80 border border-slate-700 flex flex-col items-center justify-center gap-1">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11"/></svg>
                 <span class="text-[10px] font-medium">Mover</span>
@@ -1027,7 +1032,7 @@
             const el = document.getElementById('penonly-status');
             el.textContent = penOnlyEnabled ? 'ON' : 'OFF';
             el.className = penOnlyEnabled ? 'text-[9px] text-emerald-400 font-bold' : 'text-[9px] text-slate-500 font-bold';
-            showToast(penOnlyEnabled ? 'Rechazo de palma activado (solo Lápiz)' : 'Táctil y Lápiz habilitados');
+            showToast(penOnlyEnabled ? 'Lápiz dibuja · Dedo mueve el plano (Pan)' : 'Táctil y Lápiz dibujan');
         }
 
         function rotatePreviewAngle() {
@@ -1182,9 +1187,13 @@
         }
 
         function isStylusBarrelPressed(e) {
-            // Botón lateral del lápiz óptico (Lenovo Tab Pen / Wacom AES / USI) suele reportar button === 2 o 5, o buttons & 2 / buttons & 32
-            return e.button === 2 || e.button === 5 || (e.buttons & 2) === 2 || (e.buttons & 32) === 32;
+            // Lenovo Tab Pen / USI / Wacom AES en Android Chrome: detecta botón lateral o borrador
+            if (e.button === 2 || e.button === 5 || e.button === 1) return true;
+            if ((e.buttons & 2) === 2 || (e.buttons & 32) === 32 || (e.buttons & 4) === 4) return true;
+            return false;
         }
+
+        let isTouchPanning = false;
 
         function onPointerDown(e) {
             canvas.setPointerCapture(e.pointerId);
@@ -1195,6 +1204,7 @@
                 isPinching = true;
                 isDrawing = false;
                 isStylusPanning = false;
+                isTouchPanning = false;
                 isDraggingSelected = false;
                 const pts = Array.from(activePointers.values());
                 lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
@@ -1211,7 +1221,11 @@
                 return;
             }
 
-            if (penOnlyEnabled && e.pointerType === 'touch' && currentTool !== 'pan') {
+            // Con Solo Lápiz ON, el dedo mueve el plano automáticamente sin dibujar
+            if (penOnlyEnabled && e.pointerType === 'touch') {
+                isTouchPanning = true;
+                isDrawing = false;
+                dragStartWorld = { x: e.offsetX, y: e.offsetY };
                 return;
             }
 
@@ -1292,7 +1306,21 @@
                 return;
             }
 
-            if (penOnlyEnabled && e.pointerType === 'touch' && currentTool !== 'pan') {
+            // Si el usuario aprieta el botón del lápiz DESPUÉS de apoyar la punta, cancelar el muro y pasar a Pan
+            if (isStylusBarrelPressed(e) && !isStylusPanning) {
+                isStylusPanning = true;
+                isDrawing = false;
+                isDraggingSelected = false;
+                isBoxSelecting = false;
+                dragStartWorld = { x: e.offsetX, y: e.offsetY };
+                canvas.style.cursor = 'grabbing';
+                return;
+            }
+
+            if (isTouchPanning && dragStartWorld) {
+                camera.x += e.offsetX - dragStartWorld.x;
+                camera.y += e.offsetY - dragStartWorld.y;
+                dragStartWorld = { x: e.offsetX, y: e.offsetY };
                 return;
             }
 
@@ -1335,9 +1363,9 @@
                 lastPinchDist = 0;
                 lastPanCenter = null;
             }
-
-            if (isStylusPanning) {
+            if (isStylusPanning || isTouchPanning) {
                 isStylusPanning = false;
+                isTouchPanning = false;
                 dragStartWorld = null;
                 canvas.style.cursor = currentTool === 'pan' ? 'grab' : (currentTool === 'select' ? 'default' : 'crosshair');
                 return;
@@ -2034,6 +2062,24 @@
                 selectItem('group', 'GROUP', 'body', { items });
                 showToast(`${total} elementos seleccionados`);
             }
+        }
+
+        function selectAllPlant() {
+            const items = {
+                walls: state.walls.map(w => w.id),
+                doors: state.doors.map(d => d.id),
+                symbols: state.symbols.map(s => s.id),
+                texts: state.texts.map(t => t.id),
+                callouts: (state.callouts || []).map(c => c.id)
+            };
+            const total = items.walls.length + items.doors.length + items.symbols.length + items.texts.length + items.callouts.length;
+            if (total === 0) {
+                showToast('No hay elementos dibujados en el plano');
+                return;
+            }
+            setTool('select');
+            selectItem('group', 'GROUP', 'body', { items });
+            showToast(`Planta completa seleccionada (${total} elementos). Usa Copiar y Pegar abajo.`);
         }
 
         function duplicateSelectionGroup(architectureOnly = false) {
