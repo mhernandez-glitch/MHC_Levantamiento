@@ -8,32 +8,16 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>MHC Ingeniería Eléctrica - Levantamiento TE1</title>
+    <link rel="manifest" href="./manifest.json">
     <script>
-        // Inyección dinámica de Web App Manifest para instalación nativa en Android Chrome
-        (function() {
-            const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#2563eb"/><text x="256" y="295" font-family="sans-serif" font-weight="bold" font-size="170" text-anchor="middle" fill="#ffffff">MHC</text><text x="256" y="395" font-family="sans-serif" font-weight="bold" font-size="68" text-anchor="middle" fill="#93c5fd">TE1</text></svg>`;
-            const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
-            const manifest = {
-                name: 'MHC Levantamiento TE1',
-                short_name: 'MHC TE1',
-                description: 'Levantamiento de Planta Eléctrica y Cuadro de Cargas RIC / TE1',
-                start_url: window.location.href,
-                scope: window.location.origin + window.location.pathname.replace(/[^/]*$/, ''),
-                display: 'standalone',
-                orientation: 'any',
-                background_color: '#0f172a',
-                theme_color: '#0f172a',
-                icons: [
-                    { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
-                    { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
-                ]
-            };
-            const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-            const link = document.createElement('link');
-            link.rel = 'manifest';
-            link.href = URL.createObjectURL(blob);
-            document.head.appendChild(link);
-        })();
+        // Registro de Service Worker real para funcionamiento 100% OFFLINE en terreno
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(() => console.log('MHC TE1: Modo Offline listo'))
+                    .catch(err => console.warn('SW registro:', err));
+            });
+        }
     </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
