@@ -68,7 +68,7 @@
                 MHC
             </div>
             <div class="min-w-0">
-                <input id="projectName" type="text" value="Verupertas - Regularización Cliente Libre" onchange="autoSave()"
+                <input id="projectName" type="text" value="Bureau Veritas - Regularización Cliente Libre" onchange="autoSave()"
                     class="bg-transparent text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-b focus:border-blue-400 truncate w-40 sm:w-64"
                     title="Nombre del proyecto TE1">
                 <div class="text-[10px] text-slate-400 truncate">Levantamiento Planta Eléctrica · Norma RIC / TE1</div>
@@ -90,6 +90,15 @@
 
         <!-- Acciones principales -->
         <div class="flex items-center gap-1.5 shrink-0">
+            <input id="fileLoader" type="file" accept=".json,.mhc" class="hidden" onchange="handleProjectFileLoad(event)">
+            <button onclick="saveProjectFile()" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-semibold border border-slate-700 flex items-center gap-1" title="Guardar archivo de proyecto (.json) para seguir editando después">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+                <span class="hidden sm:inline">Guardar</span>
+            </button>
+            <button onclick="triggerLoadProject()" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 flex items-center gap-1" title="Abrir archivo de proyecto guardado">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h4a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z"/></svg>
+                <span class="hidden sm:inline">Abrir</span>
+            </button>
             <button onclick="undo()" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700" title="Deshacer">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
             </button>
@@ -689,7 +698,7 @@
         };
 
         let state = {
-            projectName: 'Verupertas - Regularización Cliente Libre',
+            projectName: 'Bureau Veritas - Regularización Cliente Libre',
             circuits: [
                 { id: 'C1', desc: 'Enchufes Generales', color: CIRCUIT_PALETTE[0] },
                 { id: 'C2', desc: 'Alumbrado', color: CIRCUIT_PALETTE[1] },
@@ -753,7 +762,7 @@
                     if (parsed && Array.isArray(parsed.walls)) {
                         state = parsed;
                         if (!Array.isArray(state.callouts)) state.callouts = [];
-                        document.getElementById('projectName').value = state.projectName || 'Verupertas - Regularización Cliente Libre';
+                        document.getElementById('projectName').value = state.projectName || 'Bureau Veritas - Regularización Cliente Libre';
                     }
                 } catch (e) {
                     console.warn('No se pudo restaurar autosave:', e);
@@ -781,6 +790,57 @@
             } catch (e) {
                 console.warn('Error guardando en localStorage:', e);
             }
+        }
+
+        function saveProjectFile() {
+            autoSave();
+            const payload = JSON.stringify(state, null, 2);
+            const filename = `${sanitizeFilename(state.projectName)}_Levantamiento.json`;
+            downloadFile(payload, filename, 'application/json');
+            showToast(`Proyecto guardado: ${filename}`);
+        }
+
+        function triggerLoadProject() {
+            const input = document.getElementById('fileLoader');
+            input.value = '';
+            input.click();
+        }
+
+        function handleProjectFileLoad(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!parsed || !Array.isArray(parsed.walls) || !Array.isArray(parsed.symbols)) {
+                        showToast('El archivo seleccionado no corresponde a un proyecto MHC TE1 válido');
+                        return;
+                    }
+                    pushHistory();
+                    state = {
+                        projectName: parsed.projectName || file.name.replace(/\.[^/.]+$/, ''),
+                        circuits: Array.isArray(parsed.circuits) && parsed.circuits.length ? parsed.circuits : state.circuits,
+                        activeCircuitId: parsed.activeCircuitId || (parsed.circuits && parsed.circuits[0] ? parsed.circuits[0].id : 'C1'),
+                        walls: parsed.walls || [],
+                        doors: parsed.doors || [],
+                        symbols: parsed.symbols || [],
+                        texts: parsed.texts || [],
+                        callouts: Array.isArray(parsed.callouts) ? parsed.callouts : []
+                    };
+                    document.getElementById('projectName').value = state.projectName;
+                    clearSelection();
+                    renderCircuitChips();
+                    updateSummaryPanel();
+                    autoSave();
+                    resetView();
+                    showToast(`Proyecto "${state.projectName}" cargado`);
+                } catch (err) {
+                    console.error(err);
+                    showToast('Error al leer el archivo de proyecto');
+                }
+            };
+            reader.readAsText(file);
         }
 
         function pushHistory() {
@@ -2974,6 +3034,18 @@
                 const hl = 8;
                 dxfLine('TEXTOS_RECINTOS', c.x1, c.y1, c.x1 - hl * Math.cos(ang - 0.5), c.y1 - hl * Math.sin(ang - 0.5));
                 dxfLine('TEXTOS_RECINTOS', c.x1, c.y1, c.x1 - hl * Math.cos(ang + 0.5), c.y1 - hl * Math.sin(ang + 0.5));
+                if (c.text) {
+                    dxfText('TEXTOS_RECINTOS', c.x2 + 5, c.y2, 9, c.text);
+                }
+            });
+
+            // 4. Exportar Símbolos Eléctricos RIC y Tableros
+            state.symbols.forEach(s => {
+                const meta = SYMBOL_META[s.type] || { short: '?', noCircuit: false };
+                const layer = meta.noCircuit ? 'TABLEROS_Y_SPT' : `CIRCUITO_${s.circuitId}`;
+                const ang = s.angle || 0;
+                const degOffset = (-ang * 180) / Math.PI;
+
                 if (s.type === 'tablero_tg' || s.type === 'tablero_aux' || s.type === 'tablero_sec_ayc' || s.type === 'tablero_control' || s.type === 'tablero_tdayfyc') {
                     dxfRotLine(layer, -16, -8, 16, -8, s.x, s.y, ang);
                     dxfRotLine(layer, 16, -8, 16, 8, s.x, s.y, ang);
@@ -3002,6 +3074,19 @@
                     if (s.type === 'empalme') dxfText(layer, s.x - 3, s.y + 4, 9, 'E');
                     if (s.type === 'camara_paso') dxfCircle(layer, s.x, s.y, 6);
                 } else if (['enchufe1', 'enchufe2', 'enchufe3', 'enchufe_10_16_1', 'enchufe_10_16_2', 'especial'].includes(s.type)) {
+                    dxfRotLine(layer, -10, 5, 10, 5, s.x, s.y, ang);
+                    const arcCenter = rotPt(0, 5, s.x, s.y, ang);
+                    dxfArc(layer, arcCenter.x, arcCenter.y, 8, degOffset, degOffset + 180);
+                    if (s.type === 'enchufe1' || s.type === 'enchufe_10_16_1') {
+                        dxfRotLine(layer, 0, -3, 0, -11, s.x, s.y, ang);
+                    } else if (s.type === 'enchufe3') {
+                        dxfRotLine(layer, -4.5, -2, -4.5, -10.5, s.x, s.y, ang);
+                        dxfRotLine(layer, 0, -3, 0, -11.5, s.x, s.y, ang);
+                        dxfRotLine(layer, 4.5, -2, 4.5, -10.5, s.x, s.y, ang);
+                    } else {
+                        dxfRotLine(layer, -3.5, -2.5, -3.5, -11, s.x, s.y, ang);
+                        dxfRotLine(layer, 3.5, -2.5, 3.5, -11, s.x, s.y, ang);
+                    }
                 } else if (s.type === 'enchufe_hidrobox' || s.type === 'enchufe_hidrobox_3') {
                     dxfRotLine(layer, -10, -11, 10, -11, s.x, s.y, ang);
                     dxfRotLine(layer, 10, -11, 10, 8, s.x, s.y, ang);
